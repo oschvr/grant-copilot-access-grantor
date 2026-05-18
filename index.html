@@ -257,6 +257,8 @@
 // ============================================================
 // STEP DEFINITIONS
 // ============================================================
+const BASE = '/access-grantor';
+
 const GRANT_STEPS = [
   { id: 'password', label: 'Generate password' },
   { id: '1password', label: 'Create 1Password item' },
@@ -452,7 +454,7 @@ async function handleGrant() {
   for (const email of emails) createLogEntry(email, GRANT_STEPS);
 
   for (const email of emails) {
-    const success = await streamRequest('/api/grant', email, connection, { country, organisation });
+    const success = await streamRequest(`${BASE}/api/grant`, email, connection, { country, organisation });
     updateBadge(email, success ? 'success' : 'error');
   }
 
@@ -475,7 +477,7 @@ async function handleRevoke() {
   for (const email of emails) createLogEntry(email, REVOKE_STEPS);
 
   for (const email of emails) {
-    const success = await streamRequest('/api/revoke', email, connection);
+    const success = await streamRequest(`${BASE}/api/revoke`, email, connection);
     updateBadge(email, success ? 'success' : 'error');
   }
 
@@ -563,7 +565,7 @@ function initCountryCombobox() {
 // ============================================================
 // INIT
 // ============================================================
-fetch('/api/countries')
+fetch(`${BASE}/api/countries`)
   .then(r => r.json())
   .then(data => {
     COUNTRIES = data;
