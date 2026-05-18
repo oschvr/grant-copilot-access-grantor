@@ -81,6 +81,7 @@ COOKIE_NAME = "session"
 # ═══════════════════════════════════════════════════════════════
 
 app = FastAPI(title="COPA AI: Access Grantor")
+logger = logging.getLogger("access-grantor")
 
 PUBLIC_PATHS = {"/health", "/login", "/logout"}
 
@@ -433,7 +434,10 @@ class GrantRequest(BaseModel):
 
 
 @app.post("/api/grant")
-async def grant(req: GrantRequest):
+async def grant(req: GrantRequest, request: Request):
+    username = request.state.user
+    logger.info("user=%s action=grant", username)
+
     async def stream():
         auth0_user_id: str | None = None
 
@@ -530,7 +534,10 @@ class RevokeRequest(BaseModel):
 
 
 @app.post("/api/revoke")
-async def revoke(req: RevokeRequest):
+async def revoke(req: RevokeRequest, request: Request):
+    username = request.state.user
+    logger.info("user=%s action=revoke", username)
+
     async def stream():
         async with httpx.AsyncClient(timeout=30) as http:
             # Step 1 — Find and delete Auth0 user
