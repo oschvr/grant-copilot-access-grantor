@@ -12,6 +12,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import string
@@ -586,7 +587,13 @@ async def index():
 # Run
 # ───────────────────────────────────────────────────────────────
 
+class HealthCheckFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "GET /health" not in record.getMessage()
+
+
 if __name__ == "__main__":
     import uvicorn
 
+    logging.getLogger("uvicorn.access").addFilter(HealthCheckFilter())
     uvicorn.run(app, host="0.0.0.0", port=9999)
