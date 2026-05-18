@@ -61,6 +61,8 @@ RESEND_FROM = os.environ["RESEND_FROM"]
 
 PASSWORD_LENGTH = int(os.getenv("PASSWORD_LENGTH", "24"))
 
+BASE_PATH = os.getenv("BASE_PATH", "")  # "/access-grantor" in production, "" locally
+
 # Auth — env var format: "user1:pass1,user2:pass2"
 _raw_users = os.environ.get("BASIC_AUTH_USERS", "")
 AUTH_USERS: dict[str, str] = {}
@@ -80,6 +82,7 @@ COOKIE_NAME = "session"
 # APP
 # ═══════════════════════════════════════════════════════════════
 
+logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="COPA AI: Access Grantor")
 logger = logging.getLogger("access-grantor")
 
@@ -113,9 +116,10 @@ async def auth_middleware(request: Request, call_next):
         if request.url.path.startswith("/api/"):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Not authenticated"}, status_code=401)
-        return RedirectResponse("/access-grantor/login", status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse(f"{BASE_PATH}/login", status_code=status.HTTP_303_SEE_OTHER)
 
     request.state.user = username
+    logger.info("user=%s %s %s", username, request.method, request.url.path)
     return await call_next(request)
 
 
@@ -140,7 +144,7 @@ LOGIN_HTML = """<!DOCTYPE html>
   </style>
 </head>
 <body>
-  <form class="login-card" method="post" action="/access-grantor/login">
+  <form class="login-card" method="post" action="{base_path}/login">
     <h1>COPA AI Access Grantor</h1>
     {error}
     <label for="username">Username</label>
@@ -155,17 +159,17 @@ LOGIN_HTML = """<!DOCTYPE html>
 
 @app.get("/login")
 async def login_page():
-    return HTMLResponse(LOGIN_HTML.replace("{error}", ""))
+    return HTMLResponse(LOGIN_HTML.replace("{base_path}", BASE_PATH).replace("{error}", ""))
 
 
 @app.post("/login")
 async def login(username: str = Form(), password: str = Form()):
     expected = AUTH_USERS.get(username)
     if expected is None or not secrets.compare_digest(password.encode(), expected.encode()):
-        html = LOGIN_HTML.replace("{error}", '<p class="error">Invalid username or password</p>')
+        html = LOGIN_HTML.replace("{base_path}", BASE_PATH).replace("{error}", '<p class="error">Invalid username or password</p>')
         return HTMLResponse(html, status_code=status.HTTP_401_UNAUTHORIZED)
 
-    response = RedirectResponse("/access-grantor", status_code=status.HTTP_303_SEE_OTHER)
+    response = RedirectResponse(f"{BASE_PATH}/", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(
         key=COOKIE_NAME,
         value=_sign(username),
@@ -178,7 +182,7 @@ async def login(username: str = Form(), password: str = Form()):
 
 @app.get("/logout")
 async def logout():
-    response = RedirectResponse("/access-grantor/login", status_code=status.HTTP_303_SEE_OTHER)
+    response = RedirectResponse(f"{BASE_PATH}/login", status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie(COOKIE_NAME)
     return response
 
@@ -586,8 +590,8 @@ async def health():
 
 @app.get("/")
 async def index():
-    html = Path(__file__).parent / "index.html"
-    return HTMLResponse(html.read_text())
+    html = (Path(__file__).parent / "index.html").read_text()
+    return HTMLResponse(html.replace("{{BASE_PATH}}", BASE_PATH))
 
 
 # ───────────────────────────────────────────────────────────────

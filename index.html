@@ -197,7 +197,7 @@
   <img src="https://dev.copa-ai.org/assets/gaia-logo-without-text-DEsdmCrX.png" alt="COPA AI" style="width: 32px; height: 32px;">
   <h1>COPA AI Access Grantor</h1>
   <span>Auth0 + 1Password + Resend</span>
-  <a href="/access-grantor/logout" class="logout-btn">Logout</a>
+  <a href="{{BASE_PATH}}/logout" class="logout-btn">Logout</a>
 </header>
 
 <div class="container">
@@ -257,7 +257,7 @@
 // ============================================================
 // STEP DEFINITIONS
 // ============================================================
-const BASE = '/access-grantor';
+const BASE = '{{BASE_PATH}}';
 
 const GRANT_STEPS = [
   { id: 'password', label: 'Generate password' },
