@@ -9,16 +9,19 @@ Then open http://localhost:9999
 """
 
 import asyncio
+import atexit
 import json
 import os
 import secrets
 import string
 import time
+from contextlib import asynccontextmanager
 
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse
+from posthog import Posthog, identify_context, new_context
 from onepassword import (
     Client as OPClient,
     AutofillBehavior,
@@ -58,11 +61,41 @@ RESEND_FROM = os.environ["RESEND_FROM"]
 
 PASSWORD_LENGTH = int(os.getenv("PASSWORD_LENGTH", "24"))
 
+POSTHOG_PROJECT_TOKEN = os.environ["POSTHOG_PROJECT_TOKEN"]
+POSTHOG_HOST = os.environ["POSTHOG_HOST"]
+
+# ═══════════════════════════════════════════════════════════════
+# POSTHOG
+# ═══════════════════════════════════════════════════════════════
+
+posthog_client = Posthog(
+    POSTHOG_PROJECT_TOKEN,
+    host=POSTHOG_HOST,
+    enable_exception_autocapture=True,
+)
+atexit.register(posthog_client.shutdown)
+
+_DISTINCT_ID = "copa_ai_access_grantor"
+
+
+def _capture(event: str, properties: dict | None = None) -> None:
+    with new_context():
+        identify_context(_DISTINCT_ID)
+        posthog_client.capture(event, properties=properties or {})
+
+
 # ═══════════════════════════════════════════════════════════════
 # APP
 # ═══════════════════════════════════════════════════════════════
 
-app = FastAPI(title="COPA AI: Access Grantor")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    posthog_client.flush()
+
+
+app = FastAPI(title="COPA AI: Access Grantor", lifespan=lifespan)
 
 
 # ───────────────────────────────────────────────────────────────
@@ -358,6 +391,7 @@ async def grant(req: GrantRequest):
                 yield sse_event("password", "done")
             except Exception as e:
                 yield sse_event("password", "error", str(e))
+                _capture("access grant failed", {"failed_step": "password", "connection": req.connection, "country": req.country, "organisation": req.organisation})
                 return
 
             # Step 2 — Create 1Password item
@@ -367,6 +401,7 @@ async def grant(req: GrantRequest):
                 yield sse_event("1password", "done")
             except Exception as e:
                 yield sse_event("1password", "error", str(e))
+                _capture("access grant failed", {"failed_step": "1password", "connection": req.connection, "country": req.country, "organisation": req.organisation})
                 return
 
             # Step 3 — Get share link
@@ -378,6 +413,7 @@ async def grant(req: GrantRequest):
                 yield sse_event("share", "error", str(e))
                 async for event in cleanup(http, "share", str(e), op_id=op_item.id):
                     yield event
+                _capture("access grant failed", {"failed_step": "share", "connection": req.connection, "country": req.country, "organisation": req.organisation})
                 return
 
             # Step 4 — Create Auth0 user
@@ -391,6 +427,7 @@ async def grant(req: GrantRequest):
                 yield sse_event("auth0", "error", str(e))
                 async for event in cleanup(http, "auth0", str(e), op_id=op_item.id):
                     yield event
+                _capture("access grant failed", {"failed_step": "auth0", "connection": req.connection, "country": req.country, "organisation": req.organisation})
                 return
 
             # Step 5 — Send email
@@ -398,10 +435,12 @@ async def grant(req: GrantRequest):
             try:
                 await send_email(http, req.email, share_link)
                 yield sse_event("email", "done")
+                _capture("access granted", {"connection": req.connection, "country": req.country, "organisation": req.organisation})
             except Exception as e:
                 yield sse_event("email", "error", str(e))
                 async for event in cleanup(http, "email", str(e), op_id=op_item.id, auth0_id=auth0_user_id):
                     yield event
+                _capture("access grant failed", {"failed_step": "email", "connection": req.connection, "country": req.country, "organisation": req.organisation})
                 return
 
     return StreamingResponse(stream(), media_type="text/event-stream")
@@ -429,6 +468,7 @@ async def revoke(req: RevokeRequest):
                     yield sse_event("auth0_find", "done", "User not found in Auth0 — skipped")
             except Exception as e:
                 yield sse_event("auth0_find", "error", str(e))
+                _capture("access revoke failed", {"failed_step": "auth0", "connection": req.connection})
                 return
 
             # Step 2 — Find and delete 1Password item
@@ -444,7 +484,10 @@ async def revoke(req: RevokeRequest):
                     yield sse_event("op_find", "done", "Item not found in 1Password — skipped")
             except Exception as e:
                 yield sse_event("op_find", "error", str(e))
+                _capture("access revoke failed", {"failed_step": "1password", "connection": req.connection})
                 return
+
+            _capture("access revoked", {"connection": req.connection})
 
     return StreamingResponse(stream(), media_type="text/event-stream")
 
