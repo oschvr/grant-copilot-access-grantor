@@ -26,6 +26,9 @@
 
     header h1 { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
     header span { font-size: 0.8rem; background: rgba(255,255,255,0.12); padding: 0.2rem 0.6rem; border-radius: 4px; }
+    header { justify-content: flex-start; }
+    .logout-btn { margin-left: auto; font-size: 0.8rem; color: rgba(255,255,255,0.7); background: none; border: 1px solid rgba(255,255,255,0.2); padding: 0.3rem 0.75rem; border-radius: 4px; cursor: pointer; text-decoration: none; }
+    .logout-btn:hover { color: #fff; border-color: rgba(255,255,255,0.5); }
 
     .container { max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
 
@@ -194,6 +197,7 @@
   <img src="https://dev.copa-ai.org/assets/gaia-logo-without-text-DEsdmCrX.png" alt="COPA AI" style="width: 32px; height: 32px;">
   <h1>COPA AI Access Grantor</h1>
   <span>Auth0 + 1Password + Resend</span>
+  <a href="{{BASE_PATH}}/logout" class="logout-btn">Logout</a>
 </header>
 
 <div class="container">
@@ -213,8 +217,8 @@
     <div class="form-row">
       <label for="connection">Auth0 Connection</label>
       <select id="connection">
-        <option value="Username-Password-Authentication">DEV/QA (Username-Password-Authentication)</option>
         <option value="Username-Password-Auth-Prod">PROD (Username-Password-Auth-Prod)</option>
+        <option value="Username-Password-Authentication">DEV/QA (Username-Password-Authentication)</option>
       </select>
     </div>
 
@@ -253,6 +257,8 @@
 // ============================================================
 // STEP DEFINITIONS
 // ============================================================
+const BASE = '{{BASE_PATH}}';
+
 const GRANT_STEPS = [
   { id: 'password', label: 'Generate password' },
   { id: '1password', label: 'Create 1Password item' },
@@ -448,7 +454,7 @@ async function handleGrant() {
   for (const email of emails) createLogEntry(email, GRANT_STEPS);
 
   for (const email of emails) {
-    const success = await streamRequest('/api/grant', email, connection, { country, organisation });
+    const success = await streamRequest(`${BASE}/api/grant`, email, connection, { country, organisation });
     updateBadge(email, success ? 'success' : 'error');
   }
 
@@ -471,7 +477,7 @@ async function handleRevoke() {
   for (const email of emails) createLogEntry(email, REVOKE_STEPS);
 
   for (const email of emails) {
-    const success = await streamRequest('/api/revoke', email, connection);
+    const success = await streamRequest(`${BASE}/api/revoke`, email, connection);
     updateBadge(email, success ? 'success' : 'error');
   }
 
@@ -559,7 +565,7 @@ function initCountryCombobox() {
 // ============================================================
 // INIT
 // ============================================================
-fetch('/api/countries')
+fetch(`${BASE}/api/countries`)
   .then(r => r.json())
   .then(data => {
     COUNTRIES = data;
