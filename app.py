@@ -520,7 +520,7 @@ async def grant(req: GrantRequest, request: Request):
                 yield sse_event("password", "done")
             except Exception as e:
                 yield sse_event("password", "error", str(e))
-                _capture("access grant failed", {"failed_step": "password", "connection": req.connection, "country": req.country, "organisation": req.organisation})
+                _capture("access grant failed", {"email": req.email, "failed_step": "password", "connection": req.connection, "country": req.country, "organisation": req.organisation}, distinct_id=username)
                 return
 
             # Step 2 — Create 1Password item
@@ -530,7 +530,7 @@ async def grant(req: GrantRequest, request: Request):
                 yield sse_event("1password", "done")
             except Exception as e:
                 yield sse_event("1password", "error", str(e))
-                _capture("access grant failed", {"failed_step": "1password", "connection": req.connection, "country": req.country, "organisation": req.organisation})
+                _capture("access grant failed", {"email": req.email, "failed_step": "1password", "connection": req.connection, "country": req.country, "organisation": req.organisation}, distinct_id=username)
                 return
 
             # Step 3 — Get share link
@@ -542,7 +542,7 @@ async def grant(req: GrantRequest, request: Request):
                 yield sse_event("share", "error", str(e))
                 async for event in cleanup(http, "share", str(e), op_id=op_item.id):
                     yield event
-                _capture("access grant failed", {"failed_step": "share", "connection": req.connection, "country": req.country, "organisation": req.organisation})
+                _capture("access grant failed", {"email": req.email, "failed_step": "share", "connection": req.connection, "country": req.country, "organisation": req.organisation}, distinct_id=username)
                 return
 
             # Step 4 — Create Auth0 user
@@ -556,7 +556,7 @@ async def grant(req: GrantRequest, request: Request):
                 yield sse_event("auth0", "error", str(e))
                 async for event in cleanup(http, "auth0", str(e), op_id=op_item.id):
                     yield event
-                _capture("access grant failed", {"failed_step": "auth0", "connection": req.connection, "country": req.country, "organisation": req.organisation})
+                _capture("access grant failed", {"email": req.email, "failed_step": "auth0", "connection": req.connection, "country": req.country, "organisation": req.organisation}, distinct_id=username)
                 return
 
             # Step 5 — Send email
@@ -564,12 +564,12 @@ async def grant(req: GrantRequest, request: Request):
             try:
                 await send_email(http, req.email, share_link)
                 yield sse_event("email", "done")
-                _capture("access granted", {"connection": req.connection, "country": req.country, "organisation": req.organisation})
+                _capture("access granted", {"email": req.email, "connection": req.connection, "country": req.country, "organisation": req.organisation}, distinct_id=username)
             except Exception as e:
                 yield sse_event("email", "error", str(e))
                 async for event in cleanup(http, "email", str(e), op_id=op_item.id, auth0_id=auth0_user_id):
                     yield event
-                _capture("access grant failed", {"failed_step": "email", "connection": req.connection, "country": req.country, "organisation": req.organisation})
+                _capture("access grant failed", {"email": req.email, "failed_step": "email", "connection": req.connection, "country": req.country, "organisation": req.organisation}, distinct_id=username)
                 return
 
     return StreamingResponse(stream(), media_type="text/event-stream")
@@ -600,7 +600,7 @@ async def revoke(req: RevokeRequest, request: Request):
                     yield sse_event("auth0_find", "done", "User not found in Auth0 — skipped")
             except Exception as e:
                 yield sse_event("auth0_find", "error", str(e))
-                _capture("access revoke failed", {"failed_step": "auth0", "connection": req.connection})
+                _capture("access revoke failed", {"email": req.email, "failed_step": "auth0", "connection": req.connection}, distinct_id=username)
                 return
 
             # Step 2 — Find and delete 1Password item
@@ -616,10 +616,10 @@ async def revoke(req: RevokeRequest, request: Request):
                     yield sse_event("op_find", "done", "Item not found in 1Password — skipped")
             except Exception as e:
                 yield sse_event("op_find", "error", str(e))
-                _capture("access revoke failed", {"failed_step": "1password", "connection": req.connection})
+                _capture("access revoke failed", {"email": req.email, "failed_step": "1password", "connection": req.connection}, distinct_id=username)
                 return
 
-            _capture("access revoked", {"connection": req.connection})
+            _capture("access revoked", {"email": req.email, "connection": req.connection}, distinct_id=username)
 
     return StreamingResponse(stream(), media_type="text/event-stream")
 
