@@ -3,7 +3,7 @@ name: integration-fastapi
 description: PostHog integration for FastAPI applications
 metadata:
   author: PostHog
-  version: 1.20.0
+  version: 1.21.0
 ---
 
 # PostHog integration for FastAPI

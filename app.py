@@ -24,7 +24,7 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse
-from posthog import Posthog, identify_context, new_context
+from posthog import Posthog
 from fastapi import FastAPI, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from onepassword import (
@@ -83,10 +83,8 @@ atexit.register(posthog_client.shutdown)
 _DISTINCT_ID = "copa_ai_access_grantor"
 
 
-def _capture(event: str, properties: dict | None = None) -> None:
-    with new_context():
-        identify_context(_DISTINCT_ID)
-        posthog_client.capture(event, properties=properties or {})
+def _capture(event: str, properties: dict | None = None, distinct_id: str = _DISTINCT_ID) -> None:
+    posthog_client.capture(distinct_id, event, properties=properties or {})
 
 BASE_PATH = os.getenv("BASE_PATH", "")  # "/access-grantor" in production, "" locally
 
@@ -116,10 +114,9 @@ async def lifespan(app: FastAPI):
     posthog_client.flush()
 
 
-app = FastAPI(title="COPA AI: Access Grantor", lifespan=lifespan)
 logging.basicConfig(level=logging.INFO)
-app = FastAPI(title="COPA AI: Access Grantor")
 logger = logging.getLogger("access-grantor")
+app = FastAPI(title="COPA AI: Access Grantor", lifespan=lifespan)
 
 PUBLIC_PATHS = {"/health", "/login", "/logout"}
 
@@ -201,9 +198,11 @@ async def login_page():
 async def login(username: str = Form(), password: str = Form()):
     expected = AUTH_USERS.get(username)
     if expected is None or not secrets.compare_digest(password.encode(), expected.encode()):
+        _capture("user_login_failed")
         html = LOGIN_HTML.replace("{base_path}", BASE_PATH).replace("{error}", '<p class="error">Invalid username or password</p>')
         return HTMLResponse(html, status_code=status.HTTP_401_UNAUTHORIZED)
 
+    _capture("user_logged_in", distinct_id=username)
     response = RedirectResponse(f"{BASE_PATH}/", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(
         key=COOKIE_NAME,
@@ -216,7 +215,10 @@ async def login(username: str = Form(), password: str = Form()):
 
 
 @app.get("/logout")
-async def logout():
+async def logout(request: Request):
+    token = request.cookies.get(COOKIE_NAME)
+    username = _verify_signature(token) if token else None
+    _capture("user_logged_out", distinct_id=username or _DISTINCT_ID)
     response = RedirectResponse(f"{BASE_PATH}/login", status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie(COOKIE_NAME)
     return response
