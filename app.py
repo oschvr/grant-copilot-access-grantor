@@ -435,6 +435,14 @@ async def send_email(http: httpx.AsyncClient, to_email: str, share_link: str) ->
   </p>
   <p style="color: #888; font-size: 0.85rem;">This link will expire in 14 days.</p>
   <hr style="border: none; border-top: 1px solid #eee; margin: 1.5rem 0;">
+  <h3 style="color: #1a1a2e; font-size: 1rem;">Learn how to use COPA</h3>
+  <p>Check the <a href="https://drive.google.com/drive/folders/1MFUjDK6w3i1bA0pJ0QXvkXB3Nog53BJx" style="color: #4f6ef7;">Public COPA AI Documentation</a> on Google Drive. It contains 3 folders:</p>
+  <ul>
+    <li><strong>videos</strong> — walkthroughs of COPA</li>
+    <li><strong>FAQ</strong> — answers to common questions</li>
+    <li><strong>slides</strong> — presentation material</li>
+  </ul>
+  <hr style="border: none; border-top: 1px solid #eee; margin: 1.5rem 0;">
   <p style="color: #aaa; font-size: 0.8rem;">Sent by COPA AI </p>
 </div>"""
 
